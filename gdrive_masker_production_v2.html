@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>請求書 自動マスクツール｜フジサキテキスタイル</title>
+<!-- Google Identity Services（ログインボタン用） -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<!-- PDF.js：PDFの読み込みに使用 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- PDF-lib：JPEGページをPDFにまとめるために使用 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Helvetica Neue', sans-serif; background: #f0f2f5; color: #333; }
+  .header { background: #1D9E75; color: #fff; padding: 1.2rem 2rem; }
+  .header h1 { font-size: 1.1rem; font-weight: 500; }
+  .header .sub { font-size: 12px; opacity: 0.85; margin-top: 3px; }
+  .body { max-width: 900px; margin: 1.5rem auto; padding: 0 1rem; }
+  .card { background: #fff; border: 0.5px solid #e0e0e0; border-radius: 12px; padding: 1.4rem; margin-bottom: 1rem; }
+  .card-title { font-size: 14px; font-weight: 500; margin-bottom: 12px; }
+  .guide { background: #f8f9ff; border: 0.5px solid #c5d0f0; border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 14px; }
+  .guide-title { font-size: 13px; font-weight: 500; color: #3a56b0; margin-bottom: 8px; }
+  .guide ol { padding-left: 1.3rem; }
+  .guide li { font-size: 13px; line-height: 2.2; color: #444; }
+  .guide a { color: #185fa5; }
+  .guide code { background: #e8eeff; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-family: monospace; }
+  /* 仕様説明ボックス */
+  .spec-box { background: #fff8e6; border: 0.5px solid #e8a000; border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 12px; }
+  .spec-box .spec-title { font-size: 13px; font-weight: 500; color: #7a5000; margin-bottom: 8px; }
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .spec-table th { background: #e8a000; color: #fff; padding: 6px 10px; text-align: left; font-weight: 500; }
+  .spec-table td { padding: 7px 10px; border-bottom: 0.5px solid #f0deb0; color: #444; }
+  .spec-table tr:last-child td { border-bottom: none; }
+  .spec-table .skip { color: #999; }
+  .spec-table .mask { color: #0f6648; font-weight: 500; }
+  .spec-table .p1  { color: #185fa5; font-weight: 500; }
+  label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; margin-top: 10px; }
+  input[type=text], input[type=password], select {
+    width: 100%; padding: 9px 12px; border: 0.5px solid #ccc;
+    border-radius: 8px; font-size: 13px;
+  }
+  input:focus, select:focus { outline: none; border-color: #1D9E75; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hint { font-size: 11px; color: #999; margin-top: 4px; }
+  .fmt-desc { font-size: 12px; color: #666; margin-top: 8px; padding: 6px 10px; background: #f9f9f9; border-radius: 6px; }
+  .btn { padding: 10px 22px; border-radius: 8px; border: 0.5px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; transition: all 0.15s; margin-right: 6px; margin-top: 10px; }
+  .btn:hover { background: #f0f0f0; }
+  .btn.green { background: #1D9E75; color: #fff; border-color: #1D9E75; font-weight: 500; }
+  .btn.green:hover { background: #0F6E56; }
+  .btn.blue  { background: #185fa5; color: #fff; border-color: #185fa5; }
+  .btn.blue:hover  { background: #0c447c; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  #authBadge { display: inline-block; padding: 5px 14px; border-radius: 20px; font-size: 12px; margin-top: 8px; background: #f0f0f0; color: #888; }
+  #authBadge.ok  { background: #eaf3de; color: #2d6e11; }
+  #authBadge.err { background: #fdecea; color: #b71c1c; }
+  .steps { display: flex; margin: 10px 0 8px; border-radius: 8px; overflow: hidden; border: 0.5px solid #e0e0e0; }
+  .step { flex: 1; text-align: center; padding: 8px 4px; font-size: 11px; background: #f5f5f5; color: #aaa; border-right: 0.5px solid #e0e0e0; }
+  .step:last-child { border-right: none; }
+  .step.active { background: #1D9E75; color: #fff; font-weight: 500; }
+  .step.done   { background: #eaf3de; color: #3b6d11; }
+  #bar-wrap { height: 5px; background: #e8e8e8; border-radius: 3px; margin: 0 0 12px; overflow: hidden; }
+  #bar { height: 100%; width: 0%; background: #1D9E75; transition: width 0.4s; border-radius: 3px; }
+  .log { background: #16213e; color: #cdd6f4; font-family: 'Courier New', monospace; font-size: 12px; border-radius: 8px; padding: 12px; min-height: 200px; max-height: 360px; overflow-y: auto; white-space: pre-wrap; line-height: 1.7; }
+  .ok   { color: #a6e3a1; }
+  .err  { color: #f38ba8; }
+  .info { color: #89dceb; }
+  .warn { color: #f9e2af; }
+  .result-wrap { background: #f0faf5; border: 0.5px solid #a8dfc5; border-radius: 10px; padding: 1rem 1.2rem; margin-top: 1rem; }
+  .result-section { font-size: 13px; font-weight: 500; color: #0f6648; margin: 10px 0 6px; }
+  .result-item { padding: 9px 0; border-bottom: 0.5px solid #d0edd8; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .result-item:last-child { border-bottom: none; }
+  .badge-mask { background: #eaf3de; color: #3b6d11; padding: 2px 10px; border-radius: 20px; font-size: 11px; white-space: nowrap; }
+  .badge-p1   { background: #e6f1fb; color: #185fa5; padding: 2px 10px; border-radius: 20px; font-size: 11px; white-space: nowrap; }
+  .fname { font-size: 14px; font-weight: 500; flex: 1; min-width: 0; word-break: break-all; }
+  .rlink { color: #185fa5; font-size: 12px; text-decoration: none; white-space: nowrap; }
+  .rlink:hover { text-decoration: underline; }
+  .footer { text-align: center; font-size: 11px; color: #bbb; padding: 2rem 0 1rem; }
+  /* ── ログインボタン ── */
+  #loginBtn {
+    display: inline-flex; align-items: center;
+    padding: 11px 24px; border-radius: 8px; border: 0.5px solid #ddd;
+    background: #fff; cursor: pointer; font-size: 15px; font-weight: 500;
+    color: #444; box-shadow: 0 1px 4px rgba(0,0,0,0.10);
+    transition: box-shadow 0.15s;
+  }
+  #loginBtn:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.15); }
+  #logoutBtn {
+    padding: 8px 16px; border-radius: 8px; border: 0.5px solid #ccc;
+    background: #f5f5f5; cursor: pointer; font-size: 13px; color: #666;
+    margin-left: 10px;
+  }
+  #logoutBtn:hover { background: #eee; }
+  #authBadge { display: inline-block; padding: 5px 14px; border-radius: 20px;
+    font-size: 12px; margin-top: 10px; background: #f0f0f0; color: #888; }
+  #authBadge.ok  { background: #eaf3de; color: #2d6e11; }
+  #authBadge.err { background: #fdecea; color: #b71c1c; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📄 請求書・明細書 自動マスクツール　<span style="font-size:11px; opacity:0.8; font-weight:400;">— 本番版</span></h1>
+  <div class="sub">1枚目を全ファイル分まとめて1PDF保存 ／ 3枚目以降をマスクしてまとめて1PDF保存</div>
+</div>
+
+<div class="body">
+
+  <!-- 仕様説明 -->
+  <div class="spec-box">
+    <div class="spec-title">📋 処理仕様（複数ファイルがある場合）</div>
+    <table class="spec-table">
+      <tr><th>ページ</th><th>処理内容</th><th>保存方法</th></tr>
+      <tr><td>各ファイルの<b>1枚目</b></td><td class="p1">スキップ（マスクなし）</td><td class="p1">全ファイルの1枚目を<b>1つのPDFにまとめて保存</b></td></tr>
+      <tr><td>各ファイルの<b>2枚目</b></td><td class="skip">スキップ（保存しない）</td><td class="skip">—</td></tr>
+      <tr><td>各ファイルの<b>3枚目以降</b></td><td class="mask">マスク処理あり</td><td class="mask">各ファイルの3枚目以降を<b>1つのPDFにまとめて保存</b></td></tr>
+    </table>
+  </div>
+
+  <!-- STEP 1: Googleログイン -->
+  <div class="card">
+    <div class="card-title">🔑 STEP 1｜Googleアカウントでログイン</div>
+    <div id="loginArea">
+      <button id="loginBtn" onclick="signIn()">
+        <svg width="20" height="20" viewBox="0 0 24 24" style="vertical-align:middle; margin-right:8px;">
+          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+        </svg>
+        Googleアカウントでログイン
+      </button>
+      <button id="logoutBtn" onclick="signOut()" style="display:none;">ログアウト</button>
+    </div>
+    <div id="authBadge">⏳ 未ログイン</div>
+  </div>
+
+  <!-- STEP 2: フォルダ・フォーマット -->
+  <div class="card">
+    <div class="card-title">📁 STEP 2｜フォルダ・フォーマット設定</div>
+    <div class="row2">
+      <div>
+        <label>📥 読み込みフォルダID</label>
+        <input type="text" id="inFolder" placeholder="例: 1ABCdefGHIjklMNOpqrSTUvwxyz">
+        <div class="hint">JPG・PNG・PDFを自動検出（1・2枚目スキップ / 3枚目以降マスク）</div>
+      </div>
+      <div>
+        <label>📤 保存フォルダID</label>
+        <input type="text" id="outFolder" placeholder="例: 1ZYXwvuTSRqpONMlkJIHgfeDCBA">
+        <div class="hint">まとめPDF2種類が保存されます（読み込みフォルダとは別にしてください）</div>
+      </div>
+    </div>
+    <label>書類フォーマット</label>
+    <select id="formatSelect" onchange="updateFmtDesc()">
+      <option value="invoice">📄 請求書・納品書（株式会社サンウェル発行）</option>
+      <option value="invoice2">🧾 請求書（YLE社発行）</option>
+      <option value="delivery">📋 出荷明細書（グローバル社発行）</option>
+    </select>
+    <div class="fmt-desc" id="fmtDesc"></div>
+
+    <!-- 出力ファイル名設定 -->
+    <div class="row2" style="margin-top:14px;">
+      <div>
+        <label>📄 まとめファイル名①（1枚目集約PDF）</label>
+        <input type="text" id="outName1" value="まとめ_1枚目.pdf">
+        <div class="hint">全ファイルの1枚目をまとめたPDF</div>
+      </div>
+      <div>
+        <label>📄 まとめファイル名②（マスク済みPDF）</label>
+        <input type="text" id="outName2" value="まとめ_マスク済み.pdf">
+        <div class="hint">全ファイルの3枚目以降をマスクしてまとめたPDF</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 3: 実行 -->
+  <div class="card">
+    <div class="card-title">🚀 STEP 3｜処理実行</div>
+    <div class="steps">
+      <div class="step" id="s1">① ファイル取得</div>
+      <div class="step" id="s2">② 各ファイル処理</div>
+      <div class="step" id="s3">③ PDFまとめ</div>
+      <div class="step" id="s4">④ 保存完了</div>
+    </div>
+    <div id="bar-wrap"><div id="bar"></div></div>
+    <button class="btn green" id="runBtn" onclick="run()">🚀 自動マスク処理を開始</button>
+    <button class="btn" onclick="clearLog()">ログをクリア</button>
+  </div>
+
+  <!-- ログ -->
+  <div class="card">
+    <div class="card-title">📋 処理ログ</div>
+    <div class="log" id="log">STEP 1〜2 を設定してから「自動マスク処理を開始」を押してください。</div>
+  </div>
+
+  <!-- 結果 -->
+  <div id="resultWrap" style="display:none;" class="result-wrap">
+    <div style="font-size:14px; font-weight:500; margin-bottom:10px;">✅ 保存結果</div>
+    <div id="resultList"></div>
+  </div>
+
+</div>
+<div class="footer">請求書 自動マスクツール まとめ保存版　｜　処理はすべてGoogleドライブ内で完結します</div>
+<canvas id="cvs" style="display:none;"></canvas>
+
+<script>
+// ★★★ ここにGoogle Cloud ConsoleのクライアントIDを貼り付けてください ★★★
+const CLIENT_ID  = '532068586689-jgadv5qmr17oti7on0f4f2ob5omq13jh.apps.googleusercontent.com';
+// 例: '123456789-abcdefg.apps.googleusercontent.com'
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+const SCOPE      = 'https://www.googleapis.com/auth/drive';
+const DRIVE_API  = 'https://www.googleapis.com/drive/v3';
+const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
+
+let accessToken  = '';
+let tokenClient  = null;
+
+// ── Googleログイン初期化 ──────────────────────────────────
+window.addEventListener('load', () => {
+  if (!CLIENT_ID || CLIENT_ID === 'ここにクライアントIDを貼り付ける') {
+    document.getElementById('authBadge').textContent = '⚠️ クライアントIDを設定してください（セットアップガイド参照）';
+    document.getElementById('authBadge').className = 'err';
+    return;
+  }
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPE,
+    callback: (resp) => {
+      if (resp.error) { alert('ログインに失敗しました: ' + resp.error); return; }
+      accessToken = resp.access_token;
+      // ユーザー名を取得して表示
+      fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { 'Authorization': 'Bearer ' + accessToken }
+      }).then(r => r.json()).then(u => {
+        const name = u.name || u.email || 'ログイン済み';
+        document.getElementById('authBadge').textContent = `✅ ログイン済み — ${name}`;
+        document.getElementById('authBadge').className = 'ok';
+        document.getElementById('loginBtn').style.display  = 'none';
+        document.getElementById('logoutBtn').style.display = 'inline-block';
+      });
+    }
+  });
+});
+
+function signIn() {
+  if (!tokenClient) { alert('少し待ってから再度お試しください'); return; }
+  tokenClient.requestAccessToken();
+}
+
+function signOut() {
+  if (accessToken) google.accounts.oauth2.revoke(accessToken, () => {});
+  accessToken = '';
+  document.getElementById('authBadge').textContent = '⏳ 未ログイン';
+  document.getElementById('authBadge').className = '';
+  document.getElementById('loginBtn').style.display  = 'inline-flex';
+  document.getElementById('logoutBtn').style.display = 'none';
+}
+
+// ━━━ フォーマット定義 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const FORMATS = {
+  invoice: {
+    name: "請求書・納品書（サンウェル）",
+    desc: "マスク対象：仕入先会社情報 / 単価・税率・金額列 / 支払情報 / 合計・消費税内訳（5箇所）",
+    useRatio: false, baseW: 4032, baseH: 3024,
+    areas: [
+      {x1:2545,y1:118, x2:3960,y2:590,  lb:"①仕入先会社情報"},
+      {x1:1790,y1:815, x2:3000,y2:1130, lb:"②金額関連列"},
+      {x1:918, y1:1958,x2:2355,y2:2310, lb:"③支払情報"},
+      {x1:2625,y1:1958,x2:2940,y2:2190, lb:"④合計数値"},
+      {x1:2535,y1:2395,x2:3840,y2:2470, lb:"⑤消費税内訳"},
+    ]
+  },
+  invoice2: {
+    name: "請求書（YLE社）",
+    desc: "マスク対象：右上 会社情報・担当・印鑑 / 単価・税率・カット代・金額 / 支払情報・合計・消費税内訳（3エリア）",
+    useRatio: true,
+    areas: [
+      {rx1:0.60,ry1:0.05,rx2:1.00,ry2:0.26,lb:"①右上 会社情報・担当・印鑑"},
+      {rx1:0.50,ry1:0.20,rx2:0.89,ry2:0.60,lb:"②単価・税率・カット代・金額"},
+      {rx1:0.28,ry1:0.60,rx2:1.00,ry2:1.00,lb:"③支払情報・合計・消費税内訳"},
+    ]
+  },
+  delivery: {
+    name: "出荷明細書（グローバル社）",
+    desc: "マスク対象：右上 会社情報・担当・TEL / 中段 伝票合計・受渡日・締日・決済期日・請求額 / 下段 銀行情報・単価・消費税率・決済金額（3エリア）",
+    useRatio: true,
+    areas: [
+      {rx1:0.42,ry1:0.00, rx2:1.00,ry2:0.22, lb:"①右上 会社情報・担当・TEL"},
+      {rx1:0.40,ry1:0.295,rx2:1.00,ry2:0.42, lb:"②中段 伝票合計・受渡日・締日・決済期日・請求額"},
+      {rx1:0.40,ry1:0.41, rx2:1.00,ry2:0.69, lb:"③下段 銀行情報・単価・消費税率・決済金額"},
+    ]
+  }
+};
+
+function updateFmtDesc() {
+  const v = document.getElementById('formatSelect').value;
+  document.getElementById('fmtDesc').textContent = FORMATS[v].desc;
+}
+updateFmtDesc();
+
+function inFid()  { return document.getElementById('inFolder').value.trim(); }
+function outFid() { return document.getElementById('outFolder').value.trim(); }
+function H()      { return { 'Authorization': 'Bearer ' + accessToken }; }
+
+function L(msg, cls='') {
+  const el = document.getElementById('log');
+  el.innerHTML += cls ? `<span class="${cls}">${msg}</span>\n` : msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+function clearLog() {
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('resultWrap').style.display = 'none';
+  setStep(0); setBar(0);
+}
+function setStep(n) {
+  ['s1','s2','s3','s4'].forEach((id,i) => {
+    const el = document.getElementById(id);
+    el.className = 'step'+(i+1<n?' done':i+1===n?' active':'');
+  });
+}
+function setBar(p) { document.getElementById('bar').style.width = p+'%'; }
+
+// ━━━ Google Drive API ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+async function listFiles(folderId) {
+  const q = encodeURIComponent(`'${folderId}' in parents and trashed=false and (mimeType='image/jpeg' or mimeType='image/png' or mimeType='application/pdf')`);
+  const r = await fetch(`${DRIVE_API}/files?q=${q}&fields=files(id,name,mimeType)&pageSize=100&orderBy=name`, {headers:H()});
+  const txt = await r.text();
+  if (!r.ok) throw new Error(`ファイル一覧の取得に失敗（${r.status}）\n${txt}`);
+  return JSON.parse(txt).files || [];
+}
+
+async function downloadFile(id) {
+  const r = await fetch(`${DRIVE_API}/files/${id}?alt=media`, {headers:H()});
+  if (!r.ok) throw new Error(`ダウンロード失敗（${r.status}）`);
+  return r.arrayBuffer();
+}
+
+async function uploadPdf(pdfBytes, name, folderId) {
+  const blob  = new Blob([pdfBytes], {type:'application/pdf'});
+  const meta  = JSON.stringify({name, parents:[folderId]});
+  const bound = 'merge_pdf_bdry_fj';
+  const hdr   = `--${bound}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${bound}\r\nContent-Type: application/pdf\r\n\r\n`;
+  const ftr   = `\r\n--${bound}--`;
+  const hBuf=new TextEncoder().encode(hdr), fBuf=new TextEncoder().encode(ftr);
+  const iBuf=await blob.arrayBuffer();
+  const body=new Uint8Array(hBuf.length+iBuf.byteLength+fBuf.length);
+  body.set(hBuf,0); body.set(new Uint8Array(iBuf),hBuf.length); body.set(fBuf,hBuf.length+iBuf.byteLength);
+  const r = await fetch(`${UPLOAD_API}/files?uploadType=multipart&fields=id,name,webViewLink`, {
+    method:'POST', headers:{...H(),'Content-Type':`multipart/related; boundary=${bound}`}, body
+  });
+  const txt = await r.text();
+  if (!r.ok) throw new Error(`PDFアップロード失敗（${r.status}）\n${txt}`);
+  return JSON.parse(txt);
+}
+
+// ━━━ マスク処理共通関数 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function applyMask(ctx, W, H, format) {
+  ctx.fillStyle = 'rgb(255,255,255)';
+  format.areas.forEach(area => {
+    let x1,y1,pw,ph;
+    if (format.useRatio) {
+      x1=Math.floor(area.rx1*W); y1=Math.floor(area.ry1*H);
+      pw=Math.floor((area.rx2-area.rx1)*W); ph=Math.floor((area.ry2-area.ry1)*H);
+    } else {
+      const sx=W/format.baseW, sy=H/format.baseH;
+      x1=Math.floor(area.x1*sx); y1=Math.floor(area.y1*sy);
+      pw=Math.floor((area.x2-area.x1)*sx); ph=Math.floor((area.y2-area.y1)*sy);
+    }
+    ctx.fillRect(x1,y1,pw,ph);
+  });
+}
+
+// Canvas → JPEG Blob
+function canvasToBlob(cvs) {
+  return new Promise(resolve => cvs.toBlob(b => resolve(b), 'image/jpeg', 0.95));
+}
+
+// JPEG Blob → ArrayBuffer
+async function blobToArrayBuffer(blob) {
+  return new Promise((res,rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = rej;
+    fr.readAsArrayBuffer(blob);
+  });
+}
+
+// ━━━ PDF全ページを処理してJPEG Blobの配列を返す ━━━━━━━━━━━━━━
+async function processPdfPages(buf, format, doMask) {
+  const pdfjsLib = window['pdfjs-dist/build/pdf'];
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf   = await pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise;
+  const total = pdf.numPages;
+  const cvs   = document.getElementById('cvs');
+  const blobs = [];
+  for (let p = 1; p <= total; p++) {
+    const page     = await pdf.getPage(p);
+    const viewport = page.getViewport({scale: 2.0});
+    cvs.width  = viewport.width;
+    cvs.height = viewport.height;
+    const ctx = cvs.getContext('2d');
+    await page.render({canvasContext:ctx, viewport}).promise;
+    if (doMask) applyMask(ctx, viewport.width, viewport.height, format);
+    blobs.push(await canvasToBlob(cvs));
+  }
+  return blobs; // 各ページのJPEG Blob
+}
+
+// JPG/PNG を処理して JPEG Blob を返す
+async function processImage(buf, mimeType, format, doMask) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([buf], {type: mimeType}));
+    const img = new Image();
+    img.onload = async () => {
+      const cvs = document.getElementById('cvs');
+      cvs.width = img.naturalWidth; cvs.height = img.naturalHeight;
+      const ctx = cvs.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      if (doMask) applyMask(ctx, cvs.width, cvs.height, format);
+      resolve(await canvasToBlob(cvs));
+    };
+    img.onerror = () => reject(new Error('画像読込失敗'));
+    img.src = url;
+  });
+}
+
+// ━━━ JPEG Blob配列 → 1つのPDF（pdf-lib使用） ━━━━━━━━━━━━━━━
+async function jpegBlobsToPdf(blobs) {
+  const { PDFDocument } = PDFLib;
+  const pdfDoc = await PDFDocument.create();
+  for (const blob of blobs) {
+    const jpegBytes = await blobToArrayBuffer(blob);
+    const jpegImage = await pdfDoc.embedJpg(jpegBytes);
+    const page = pdfDoc.addPage([jpegImage.width, jpegImage.height]);
+    page.drawImage(jpegImage, {x:0, y:0, width:jpegImage.width, height:jpegImage.height});
+  }
+  return pdfDoc.save(); // Uint8Array
+}
+
+// ━━━ メイン処理 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+async function run() {
+  if (!accessToken) { alert('先にGoogleアカウントでログインしてください'); return; }
+  if (!inFid())  { alert('読み込みフォルダIDを入力してください'); return; }
+  if (!outFid()) { alert('保存フォルダIDを入力してください'); return; }
+  if (inFid() === outFid()) { alert('読み込みと保存は別のフォルダを指定してください'); return; }
+
+  const format   = FORMATS[document.getElementById('formatSelect').value];
+  const outName1 = document.getElementById('outName1').value.trim() || 'まとめ_1枚目.pdf';
+  const outName2 = document.getElementById('outName2').value.trim() || 'まとめ_マスク済み.pdf';
+
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('resultWrap').style.display = 'none';
+  document.getElementById('resultList').innerHTML = '';
+  document.getElementById('log').innerHTML = '';
+  setStep(0); setBar(0);
+
+  L('='.repeat(52));
+  L(`🚀 処理を開始します【${format.name}】`, 'info');
+  L('='.repeat(52));
+
+  try {
+    // ── Step1: ファイル一覧取得 ──────────────────────────
+    setStep(1);
+    L('\n📂 Step1: ファイル一覧を取得中...');
+    const files = await listFiles(inFid());
+    const targets = files.filter(f => !f.name.includes('_マスク済み'));
+    L(`  検出ファイル数: ${targets.length} 件`);
+    targets.forEach((f,i) => L(`  ${i+1}. ${f.name}`));
+    setBar(8);
+
+    if (!targets.length) {
+      L('\n✅ 処理対象のファイルはありません。', 'ok');
+      setStep(5); setBar(100);
+      document.getElementById('runBtn').disabled = false;
+      return;
+    }
+
+    L('\n処理ルール:', 'info');
+    L('  各ファイルの1枚目 → まとめPDF①に集約', 'warn');
+    L('  各ファイルの2枚目 → スキップ（保存しない）', 'warn');
+    L('  各ファイルの3枚目以降 → マスク処理してまとめPDF②に集約', 'ok');
+
+    // ── Step2: 各ファイルを処理 ──────────────────────────
+    setStep(2);
+    const p1Blobs   = []; // 全ファイルの1枚目を集めるJPEG Blob配列
+    const maskBlobs = []; // 全ファイルの3枚目以降のマスク済みJPEG Blob配列
+
+    for (let i = 0; i < targets.length; i++) {
+      const f = targets[i];
+      L(`\n▶ [${i+1}/${targets.length}] ${f.name}`);
+
+      const buf   = await downloadFile(f.id);
+      L(`  ダウンロード完了: ${(buf.byteLength/1024).toFixed(0)} KB`);
+      const isPdf = f.mimeType === 'application/pdf';
+
+      if (isPdf) {
+        // PDF：全ページ取得（ページ番号で振り分け）
+        L(`  PDFページを解析中...`);
+        const pdfjsLib = window['pdfjs-dist/build/pdf'];
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        const pdf   = await pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise;
+        const total = pdf.numPages;
+        L(`  総ページ数: ${total}ページ`);
+        const cvs = document.getElementById('cvs');
+
+        for (let p = 1; p <= total; p++) {
+          const page     = await pdf.getPage(p);
+          const viewport = page.getViewport({scale: 2.0});
+          cvs.width  = viewport.width;
+          cvs.height = viewport.height;
+          const ctx = cvs.getContext('2d');
+          await page.render({canvasContext:ctx, viewport}).promise;
+
+          if (p === 1) {
+            // 1枚目：マスクなしでp1Blobsへ
+            const blob = await canvasToBlob(cvs);
+            p1Blobs.push(blob);
+            L(`  　p${p} → <span class="info">まとめ①（1枚目）に追加</span>`);
+          } else if (p === 2) {
+            // 2枚目：スキップ
+            L(`  　p${p} → <span class="warn">スキップ</span>`);
+          } else {
+            // 3枚目以降：マスクしてmaskBlobsへ
+            applyMask(ctx, viewport.width, viewport.height, format);
+            format.areas.forEach(a => L(`    <span class="ok">${a.lb} ✓</span>`));
+            const blob = await canvasToBlob(cvs);
+            maskBlobs.push(blob);
+            L(`  　p${p} → <span class="ok">マスク済みとしてまとめ②に追加</span>`);
+          }
+        }
+
+      } else {
+        // JPG/PNG：1ファイル = 1ページ扱い（ファイル番号で振り分け）
+        const fileNo = i + 1;
+        if (fileNo === 1) {
+          const blob = await processImage(buf, f.mimeType, format, false);
+          p1Blobs.push(blob);
+          L(`  → <span class="info">まとめ①（1枚目）に追加</span>`);
+        } else if (fileNo === 2) {
+          L(`  → <span class="warn">スキップ</span>`);
+        } else {
+          const blob = await processImage(buf, f.mimeType, format, true);
+          format.areas.forEach(a => L(`  <span class="ok">${a.lb} ✓</span>`));
+          maskBlobs.push(blob);
+          L(`  → <span class="ok">マスク済みとしてまとめ②に追加</span>`);
+        }
+      }
+
+      setBar(8 + ((i+1)/targets.length)*55);
+    }
+
+    // ── Step3: PDFにまとめる ──────────────────────────────
+    setStep(3);
+    const uploadResults = [];
+
+    if (p1Blobs.length > 0) {
+      L(`\n📄 Step3-①: 1枚目まとめPDFを作成中... (${p1Blobs.length}ページ)`);
+      const pdf1Bytes = await jpegBlobsToPdf(p1Blobs);
+      L(`  PDF作成完了: ${(pdf1Bytes.byteLength/1024).toFixed(0)} KB`);
+      setBar(70);
+
+      setStep(4);
+      L(`  保存中 → ${outName1}`);
+      const res1 = await uploadPdf(pdf1Bytes, outName1, outFid());
+      L(`  <span class="info">✅ 保存完了: ${res1.name}</span>`);
+      if (res1.webViewLink) L(`     🔗 ${res1.webViewLink}`);
+      uploadResults.push({...res1, type:'p1'});
+    } else {
+      L('\n⚠️ 1枚目データがありませんでした（まとめ①はスキップ）', 'warn');
+    }
+
+    setBar(80);
+
+    if (maskBlobs.length > 0) {
+      L(`\n📄 Step3-②: マスク済みまとめPDFを作成中... (${maskBlobs.length}ページ)`);
+      const pdf2Bytes = await jpegBlobsToPdf(maskBlobs);
+      L(`  PDF作成完了: ${(pdf2Bytes.byteLength/1024).toFixed(0)} KB`);
+      setBar(90);
+
+      L(`  保存中 → ${outName2}`);
+      const res2 = await uploadPdf(pdf2Bytes, outName2, outFid());
+      L(`  <span class="ok">✅ 保存完了: ${res2.name}</span>`);
+      if (res2.webViewLink) L(`     🔗 ${res2.webViewLink}`);
+      uploadResults.push({...res2, type:'mask'});
+    } else {
+      L('\n⚠️ マスク対象データがありませんでした（まとめ②はスキップ）', 'warn');
+    }
+
+    setStep(5); setBar(100);
+    L('\n'+'='.repeat(52));
+    L(`🏁 全処理完了！　保存ファイル: ${uploadResults.length} 件`, 'ok');
+    L('='.repeat(52));
+
+    // 結果表示
+    const wrap = document.getElementById('resultWrap');
+    const list = document.getElementById('resultList');
+    wrap.style.display = 'block';
+
+    uploadResults.forEach(r => {
+      const isMask = r.type === 'mask';
+      list.innerHTML += `
+        <div class="result-item">
+          <span class="${isMask ? 'badge-mask' : 'badge-p1'}">${isMask ? '✅ マスク済みまとめ' : '📄 1枚目まとめ'}</span>
+          <span class="fname">${r.name}</span>
+          ${r.webViewLink ? `<a class="rlink" href="${r.webViewLink}" target="_blank">🔗 ドライブで開く →</a>` : ''}
+        </div>`;
+    });
+
+  } catch(e) {
+    L(`\n❌ エラー: ${e.message}`, 'err');
+    L('トークン期限切れの場合は STEP 1 から再取得してください。', 'warn');
+    console.error(e);
+  }
+  document.getElementById('runBtn').disabled = false;
+}
+</script>
+</body>
+</html>
